@@ -81,6 +81,8 @@
   .trow input.start { flex: 1 1 100%; font-size: 13px; padding: 4px 8px; margin-bottom: 4px; }
   .trow .chk { font-weight: normal; margin: 0; display: flex; align-items: center; gap: 4px; white-space: nowrap; }
   .trow button { padding: 6px 9px; }
+  #poppedOut { padding: 24px; text-align: center; }
+  #poppedOut[hidden] { display: none; }
 </style>
 </head>
 <body>
@@ -104,10 +106,16 @@
       <button id="editDoc" type="button">Edit documentation</button>
       <button id="copyLastDoc" type="button">Copy last documentation</button>
       <button id="captionsBtn" type="button">Live captions</button>
+      <button id="popBtn" type="button" hidden title="A small Ease window that stays on top of other windows">Pop out (stay on top)</button>
       <div class="muted info">Ctrl+Enter = Wrap Up</div>
     </div>
   </div>
 </main>
+
+<div id="poppedOut" hidden>
+  <p>Ease is in the floating window.</p>
+  <button id="bringBack" type="button" class="primary">Bring back</button>
+</div>
 
 <dialog id="templateDialog">
   <h2>Edit template</h2>
@@ -155,7 +163,9 @@
 
   var DEFAULT_DOC = '{Case Notes (documentation)}';
 
-  var $ = function (id) { return document.getElementById(id); };
+  // The window Ease is shown in: the tab, or the floating window while popped out.
+  var appWin = window, appDoc = document;
+  var $ = function (id) { return appDoc.getElementById(id); };
   var form = $('callForm');
   var statusEl = $('status');
   var canSaveToFile = typeof window.showOpenFilePicker === 'function';
@@ -347,9 +357,9 @@
   async function pickFile(create) {
     try {
       if (create) {
-        fileHandle = await window.showSaveFilePicker({ suggestedName: 'Call Notes.txt', types: PICK_TYPES });
+        fileHandle = await appWin.showSaveFilePicker({ suggestedName: 'Call Notes.txt', types: PICK_TYPES });
       } else {
-        fileHandle = (await window.showOpenFilePicker({ types: PICK_TYPES }))[0];
+        fileHandle = (await appWin.showOpenFilePicker({ types: PICK_TYPES }))[0];
       }
     } catch (e) {
       if (e && e.name === 'AbortError') return false; // picker was cancelled
@@ -399,14 +409,14 @@
   }
 
   async function copyText(text) {
-    try { await navigator.clipboard.writeText(text); return true; }
+    try { await appWin.navigator.clipboard.writeText(text); return true; }
     catch (e) {
-      var ta = document.createElement('textarea');
+      var ta = appDoc.createElement('textarea');
       ta.value = text;
-      document.body.appendChild(ta);
+      appDoc.body.appendChild(ta);
       ta.select();
       var ok = false;
-      try { ok = document.execCommand('copy'); } catch (ignore) { ok = false; }
+      try { ok = appDoc.execCommand('copy'); } catch (ignore) { ok = false; }
       ta.remove();
       return ok;
     }
@@ -455,16 +465,13 @@
   }
 
   $('wrapUp').addEventListener('click', wrapUp);
-  document.addEventListener('keydown', function (e) {
-    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); wrapUp(); }
-  });
   $('copy').addEventListener('click', async function () {
     if (!hasContent()) { setStatus('Nothing to copy yet.', 'err'); return; }
     var copied = await copyText(buildEntry(currentDoc()));
     setStatus(copied ? 'Copied. The form was not cleared.' : 'Could not copy to the clipboard.', copied ? 'ok' : 'err');
   });
   $('clear').addEventListener('click', function () {
-    if (hasContent() && !confirm('Clear the form without saving this call?')) return;
+    if (hasContent() && !appWin.confirm('Clear the form without saving this call?')) return;
     resetForm();
     setStatus('Form cleared.', '');
   });
@@ -480,12 +487,18 @@
   }
   menuBtn.addEventListener('click', function () { setMenu(menu.hidden); });
   menu.addEventListener('click', function (e) { if (e.target.closest('button')) setMenu(false); });
-  document.addEventListener('click', function (e) {
-    if (!menu.hidden && !menu.contains(e.target) && e.target !== menuBtn) setMenu(false);
-  });
-  document.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape' && !menu.hidden) { setMenu(false); menuBtn.focus(); }
-  });
+
+  // Keyboard shortcuts and closing the menu work in the tab and in the floating window.
+  function bindDoc(doc) {
+    doc.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); wrapUp(); }
+      if (e.key === 'Escape' && !menu.hidden) { setMenu(false); menuBtn.focus(); }
+    });
+    doc.addEventListener('click', function (e) {
+      if (!menu.hidden && !menu.contains(e.target) && e.target !== menuBtn) setMenu(false);
+    });
+  }
+  bindDoc(document);
 
   // ---------- template editor ----------
   var dialog = $('templateDialog');
@@ -573,7 +586,7 @@
     var cleaned = editing
       .map(function (f) { return { id: f.id, label: f.label.replace(/[{}]/g, '').trim().replace(/:+$/, ''), multi: f.multi, start: f.start || '' }; })
       .filter(function (f) { return f.label; });
-    if (!cleaned.length) { alert('The template needs at least one field with a name.'); return; }
+    if (!cleaned.length) { appWin.alert('The template needs at least one field with a name.'); return; }
     // Renamed fields: keep the documentation sentence pointing at them.
     if (docSentence) {
       cleaned.forEach(function (f) {
@@ -730,7 +743,7 @@
       return;
     }
     var stream;
-    try { stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true }); }
+    try { stream = await appWin.navigator.mediaDevices.getDisplayMedia({ video: true, audio: true }); }
     catch (e) {
       if (e && e.name !== 'NotAllowedError' && e.name !== 'AbortError') setStatus('Could not share the call tab: ' + e.message, 'err');
       return; // picker was cancelled
@@ -757,6 +770,64 @@
     capStarting = true;
     try { await startCaptions(); } finally { capStarting = false; }
   });
+
+  // ---------- floating window ----------
+  // Chrome/Edge can show a small window that stays on top of everything (Document Picture-in-Picture).
+  // The form itself is moved there and back, so typed text, captions and the notes file carry over.
+  var PIP_SIZE_KEY = 'ease.pipSize';
+  var pipWin = null;
+  var popBtn = $('popBtn');
+  var poppedOut = $('poppedOut');
+  var appParts = [document.querySelector('main'), $('templateDialog'), $('docDialog')];
+
+  function closeDialogs() {
+    [$('templateDialog'), $('docDialog')].forEach(function (d) { if (d.open) d.close(); });
+  }
+  async function popOut() {
+    var size = loadJson(PIP_SIZE_KEY, null) || {};
+    var win;
+    try {
+      win = await window.documentPictureInPicture.requestWindow({ width: size.width || 420, height: size.height || 640 });
+    } catch (e) {
+      setStatus('Could not open the floating window: ' + e.message, 'err');
+      return;
+    }
+    closeDialogs();
+    setMenu(false);
+    win.document.title = document.title;
+    win.document.documentElement.lang = 'en';
+    win.document.head.appendChild(document.querySelector('style').cloneNode(true));
+    appParts.forEach(function (el) { win.document.body.appendChild(el); });
+    pipWin = win;
+    appWin = win;
+    appDoc = win.document;
+    bindDoc(win.document);
+    poppedOut.hidden = false;
+    popBtn.textContent = 'Bring back to tab';
+    win.addEventListener('pagehide', function () {
+      if (pipWin !== win) return;
+      closeDialogs();
+      setMenu(false);
+      saveJson(PIP_SIZE_KEY, { width: win.innerWidth, height: win.innerHeight });
+      appParts.forEach(function (el) { document.body.insertBefore(el, poppedOut); });
+      pipWin = null;
+      appWin = window;
+      appDoc = document;
+      poppedOut.hidden = true;
+      popBtn.textContent = 'Pop out (stay on top)';
+      setStatus('Back in the tab.', '');
+    });
+    var first = form.querySelector('[data-field]');
+    if (first) first.focus();
+    setStatus('Floating window open. Close it to bring Ease back to the tab.', 'ok');
+  }
+  if ('documentPictureInPicture' in window) {
+    popBtn.hidden = false;
+    popBtn.addEventListener('click', function () {
+      if (pipWin) pipWin.close(); else popOut();
+    });
+  }
+  $('bringBack').addEventListener('click', function () { if (pipWin) pipWin.close(); });
 
   // ---------- start ----------
   renderForm();

@@ -26,6 +26,10 @@ The code already lives on GitHub and the app is one static file, so Pages hosts 
 
 Windows Live Captions sometimes fails, so Ease captions the call tab itself with the browser's built-in speech recognition. Calls contain patient details, so recognition is on-device only: if the computer cannot do it, captions are simply off. There is no cloud fallback, and caption text is never saved. Caller only, not the microphone.
 
+## Floating window uses Picture-in-Picture (2026-12-10)
+
+Other windows cover Ease during a call. Chrome and Edge can open a small document window that stays on top of everything (Document Picture-in-Picture), with no install or extension. The form is moved into that window and back rather than copied, so typed text, captions and the chosen notes file carry over without extra code.
+
 ## Kept out on purpose
 
 Search, history view, multiple templates, accounts, syncing. Simple first. See [[Ideas]].

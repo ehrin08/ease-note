@@ -35,6 +35,13 @@ Back to [[Ease Overview]]. Later ideas go in [[Ideas]].
 - [x] Captions clear on Wrap Up / Clear and keep running for the next call. ☰ > Stop live captions (or Chrome's "Stop sharing") turns them off.
 - The first use downloads a speech pack once; choose Live captions again when it says it is ready.
 
+## Floating window (added 2026-12-10)
+
+- [x] ☰ > Pop out (stay on top): Ease moves into a small window that stays above other windows, including the call software. Everything works the same there.
+- [x] Close the floating window, or click Bring back (in the tab or the ☰ menu), to return Ease to the tab. What was typed is kept.
+- [x] The window remembers its size for next time.
+- Chrome / Edge 116 or later. The Ease tab must stay open: closing it closes the floating window too.
+
 ## Format of a saved call
 
 ```
